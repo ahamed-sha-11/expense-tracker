@@ -21,6 +21,16 @@ class LLMCredentialUpdate(BaseModel):
             raise ValueError("Can't be empty. Leave the field out to keep its current value")
         return value
 
+class LLMChat(BaseModel):
+    user_prompt: str = Field(min_length=1, max_length=500)
+
+class LLMDto(BaseModel):
+    user_prompt: str
+    api_key: str
+    model: str
+
+class ChatResponse(BaseModel):
+    message: str
 
 class LLMCredentialResponse(BaseModel):
     id: int

@@ -11,9 +11,9 @@ from expense_tracker.models.user import User
 from expense_tracker.schemas.llm import (
     LLMCredentialCreate,
     LLMCredentialResponse,
-    LLMCredentialUpdate,
+    LLMCredentialUpdate, LLMChat, ChatResponse,
 )
-from expense_tracker.services import llm_service
+from expense_tracker.services import llm_service, llm_chat_service
 
 llm_router = APIRouter(
     prefix="/llm",
@@ -67,3 +67,11 @@ async def delete_llm_credentials(
         await llm_service.delete_llm_credentials(current_user.id, session)
     except LLMCredentialsNotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+@llm_router.post("/chat", response_model=ChatResponse, status_code=status.HTTP_201_CREATED)
+async def query_model(
+        data: LLMChat,
+        session: AsyncSession = Depends(get_async_session),
+        current_user: User = Depends(get_current_user),
+):
+    return await llm_chat_service.query_llm(data, current_user.id, session)
