@@ -1,6 +1,7 @@
 
 import datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +12,7 @@ from expense_tracker.core.config import (
 )
 from expense_tracker.models.transaction import Transaction
 from expense_tracker.models.types import TransactionType
+from expense_tracker.models.user import User
 from expense_tracker.schemas.transaction import (
     CategoryTotal,
     DayTotal,
@@ -28,10 +30,10 @@ SETTLE_UP_CATEGORY_IDS = [
 async def get_monthly_report(
     year: int,
     month: int,
-    user_id: int,
+    user: User,
     session: AsyncSession,
 ) -> MonthlyReportResponse:
-    timezone = datetime.timezone.utc
+    timezone = ZoneInfo(user.timezone)
 
     month_start = datetime.datetime(
         year, month, 1, tzinfo=timezone
@@ -46,13 +48,10 @@ async def get_monthly_report(
             year, month + 1, 1, tzinfo=timezone
         )
 
-    start_timestamp = int(month_start.timestamp())
-    end_timestamp = int(next_month_start.timestamp())
-
     statement = select(Transaction).where(
-        Transaction.user_id == user_id,
-        Transaction.transaction_date_time >= start_timestamp,
-        Transaction.transaction_date_time < end_timestamp,
+        Transaction.user_id == user.id,
+        Transaction.transaction_date_time >= month_start,
+        Transaction.transaction_date_time < next_month_start,
         Transaction.category.notin_(SETTLE_UP_CATEGORY_IDS),
     )
 
@@ -66,10 +65,7 @@ async def get_monthly_report(
     categories: dict[int, Decimal] = {}
 
     for transaction in transactions:
-        transaction_time = datetime.datetime.fromtimestamp(
-            transaction.transaction_date_time,
-            tz=timezone,
-        )
+        transaction_time = transaction.transaction_date_time.astimezone(timezone)
 
         day = transaction_time.day
 
@@ -109,8 +105,8 @@ async def get_monthly_report(
     )
 
     owed_to_me, i_owe = await get_settle_up_balances(
-        end_timestamp,
-        user_id,
+        next_month_start,
+        user.id,
         session,
     )
 
@@ -128,7 +124,7 @@ async def get_monthly_report(
 
 
 async def get_settle_up_balances(
-    end_timestamp: int,
+    end_date: datetime.datetime,
     user_id: int,
     session: AsyncSession,
 ) -> tuple[Decimal, Decimal]:
@@ -141,7 +137,7 @@ async def get_settle_up_balances(
         .where(
             Transaction.user_id == user_id,
             Transaction.category.in_(SETTLE_UP_CATEGORY_IDS),
-            Transaction.transaction_date_time < end_timestamp,
+            Transaction.transaction_date_time < end_date,
         )
         .group_by(
             Transaction.category,
@@ -188,7 +184,7 @@ async def get_month_on_month_comparison(
     year: int,
     month_one: int,
     month_two: int,
-    user_id: int,
+    user: User,
     session: AsyncSession,
 ) -> MonthOnMonthComparisonResponse:
     month_one, month_two = min(month_one, month_two), max(month_one, month_two)
@@ -196,14 +192,14 @@ async def get_month_on_month_comparison(
     month_one_report = await get_monthly_report(
         year,
         month_one,
-        user_id,
+        user,
         session,
     )
 
     month_two_report = await get_monthly_report(
         year,
         month_two,
-        user_id,
+        user,
         session,
     )
 

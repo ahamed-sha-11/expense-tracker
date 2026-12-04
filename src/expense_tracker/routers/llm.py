@@ -74,4 +74,4 @@ async def query_model(
         session: AsyncSession = Depends(get_async_session),
         current_user: User = Depends(get_current_user),
 ):
-    return await llm_chat_service.query_llm(data, current_user.id, session)
+    return await llm_chat_service.query_llm(data, current_user, session)

@@ -1,5 +1,6 @@
 import math
-from datetime import datetime
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -12,6 +13,7 @@ from expense_tracker.exceptions.transaction import (
 )
 from expense_tracker.models.transaction import Transaction
 from expense_tracker.models.types import TransactionType
+from expense_tracker.models.user import User
 from expense_tracker.schemas.transaction import (
     TransactionCreate,
     TransactionPageResponse,
@@ -21,38 +23,44 @@ from expense_tracker.schemas.transaction import (
 from expense_tracker.services import category_service
 
 
+def attach_user_timezone(value: datetime, user: User) -> datetime:
+    if value.tzinfo is None:
+        timezone = ZoneInfo(user.timezone)
+        value = value.replace(tzinfo=timezone)
+
+    return value
+
+
 async def get_all_transactions(
-    user_id: int,
+    user: User,
     session: AsyncSession,
     page: int,
     size: int,
     transaction_type: TransactionType | None = None,
     category: int | None = None,
-    start_date: datetime | None = None,
-    end_date: datetime | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
 ) -> TransactionPageResponse:
     if start_date is not None and end_date is not None and start_date > end_date:
         raise InvalidDateRangeException()
 
-    # The same conditions are used for counting and for fetching the page,
-    # so the total always matches the rows being paged through.
-    conditions = [Transaction.user_id == user_id]
+    timezone = ZoneInfo(user.timezone)
+    conditions = [Transaction.user_id == user.id]
 
-    # Each filter is optional. Every filter that is given narrows the results further (AND).
     if transaction_type is not None:
         conditions.append(Transaction.transaction_type == transaction_type)
 
     if category is not None:
         conditions.append(Transaction.category == category)
 
-    # Dates are stored as Unix timestamps, so convert before comparing. Both ends are inclusive.
     if start_date is not None:
-        start_timestamp = int(start_date.timestamp())
-        conditions.append(Transaction.transaction_date_time >= start_timestamp)
+        start_time = datetime(start_date.year, start_date.month, start_date.day, tzinfo=timezone)
+        conditions.append(Transaction.transaction_date_time >= start_time)
 
     if end_date is not None:
-        end_timestamp = int(end_date.timestamp())
-        conditions.append(Transaction.transaction_date_time <= end_timestamp)
+        end_day_start = datetime(end_date.year, end_date.month, end_date.day, tzinfo=timezone)
+        next_day_start = end_day_start + timedelta(days=1)
+        conditions.append(Transaction.transaction_date_time < next_day_start)
 
     count_statement = select(func.count(Transaction.id)).where(*conditions)
     total = await session.scalar(count_statement)
@@ -88,19 +96,21 @@ async def get_all_transactions(
         has_previous=has_previous,
     )
 
-async def create_transaction(data: TransactionCreate, user_id: int, session: AsyncSession) -> Transaction:
+async def create_transaction(data: TransactionCreate, user: User, session: AsyncSession) -> Transaction:
     if data.amount <= 0:
         raise NegativeTransactionException(data.amount)
 
-    await category_service.get_category_by_id(data.category, user_id, session)
+    await category_service.get_category_by_id(data.category, user.id, session)
+
+    transaction_date_time = attach_user_timezone(data.transaction_date_time, user)
 
     transaction_obj = Transaction(
         amount=data.amount,
         transaction_type=data.transaction_type,
         category=data.category,
         note=data.note,
-        transaction_date_time=int(data.transaction_date_time.timestamp()),
-        user_id=user_id,
+        transaction_date_time=transaction_date_time,
+        user_id=user.id,
     )
 
     session.add(transaction_obj)
@@ -125,16 +135,16 @@ async def get_transaction_by_id(transaction_id: int, user_id: int, session: Asyn
 
     return transaction
 
-async def update_transaction(transaction_id: int, data: TransactionUpdate, user_id: int, session: AsyncSession) -> Transaction:
-    transaction = await get_transaction_by_id(transaction_id, user_id, session)
+async def update_transaction(transaction_id: int, data: TransactionUpdate, user: User, session: AsyncSession) -> Transaction:
+    transaction = await get_transaction_by_id(transaction_id, user.id, session)
     sent_fields = data.model_dump(exclude_unset=True)
 
     if "category" in sent_fields:
-        await category_service.get_category_by_id(sent_fields["category"], user_id, session)
+        await category_service.get_category_by_id(sent_fields["category"], user.id, session)
 
     for field, value in sent_fields.items():
         if field == "transaction_date_time":
-            value = int(value.timestamp())
+            value = attach_user_timezone(value, user)
 
         setattr(transaction, field, value)
 
@@ -155,3 +165,23 @@ async def delete_transaction(transaction_id: int, user_id: int, session: AsyncSe
     except SQLAlchemyError:
         await session.rollback()
         raise
+
+async def get_all_transaction_by_date(user: User, day: date, session: AsyncSession) -> list[Transaction]:
+    timezone = ZoneInfo(user.timezone)
+    day_start = datetime(day.year, day.month, day.day, tzinfo=timezone)
+    next_day_start = day_start + timedelta(days=1)
+
+    statement = (
+        select(Transaction)
+        .where(
+            Transaction.user_id == user.id,
+            Transaction.transaction_date_time >= day_start,
+            Transaction.transaction_date_time < next_day_start,
+        )
+        .order_by(Transaction.transaction_date_time.desc(), Transaction.id.desc())
+    )
+
+    result = await session.execute(statement)
+    transactions = result.scalars().all()
+
+    return list(transactions)

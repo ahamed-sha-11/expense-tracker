@@ -1,5 +1,4 @@
 from sqlalchemy import (
-    BigInteger,
     Column,
     DateTime,
     ForeignKey,
@@ -39,6 +38,6 @@ class Transaction(Base):
         nullable=False,
     )
     note = Column(String(80), nullable=True)
-    transaction_date_time = Column(BigInteger, nullable=False)
-    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+    transaction_date_time = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)

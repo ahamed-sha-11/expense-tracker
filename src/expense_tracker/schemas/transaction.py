@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from expense_tracker.core.config import DEFAULT_CATEGORY_ID
 from expense_tracker.models.types import TransactionType
@@ -12,14 +12,14 @@ class TransactionCreate(BaseModel):
     transaction_type: TransactionType
     category: int = Field(default=DEFAULT_CATEGORY_ID, ge=-3)
     note: str | None = Field(default=None, max_length=80)
-    transaction_date_time: AwareDatetime
+    transaction_date_time: datetime
 
 class TransactionUpdate(BaseModel):
     amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     transaction_type: TransactionType | None = None
     category: int | None = Field(default=None, ge=-3)
     note: str | None = Field(default=None, max_length=80)
-    transaction_date_time: AwareDatetime | None = None
+    transaction_date_time: datetime | None = None
 
     @field_validator("amount", "transaction_type", "category", "transaction_date_time")
     @classmethod

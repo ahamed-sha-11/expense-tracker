@@ -1,52 +1,131 @@
+from datetime import date
+from typing import List
+from unittest import result
+
+from langchain_core.tools import tool
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from expense_tracker.services import report_service
+from expense_tracker.models import Transaction
+from expense_tracker.models.user import User
+from expense_tracker.schemas.transaction import (
+    TransactionCreate,
+    TransactionResponse,
+    TransactionUpdate, MonthOnMonthComparisonResponse,
+)
+from expense_tracker.services import transaction_service, report_service
 
-get_month_transactions = {
-    "type": "function",
-    "name": "get_month_transactions",
-    "description": (
-        "Get the logged-in user's transactions (income and expenses) for one calendar month. "
-        "Each transaction has an amount, a type (income or expense), a category id, a note "
-        "and a date. Use this when the user asks what they spent or earned in a specific month."
-    ),
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "year": {
-                "type": "integer",
-                "description": "Four-digit year, e.g. 2026",
-                "minimum": 2000,
-                "maximum": 2100,
-            },
-            "month": {
-                "type": "integer",
-                "description": "Month number from 1 (January) to 12 (December)",
-                "minimum": 1,
-                "maximum": 12,
-            },
-        },
-        "required": ["year", "month"],
-    },
-}
 
-tools = [
-    get_month_transactions,
-]
+def get_available_tools(
+    current_user: User,
+    session: AsyncSession,
+):
 
-async def handle_tool_call(step, user_id: int, session: AsyncSession):
-    tools_vs_function_map = {
-        "get_month_transactions": report_service.get_monthly_report,
-    }
+    @tool
+    async def create_transaction(data: TransactionCreate) -> dict:
+        """
+        Create a new income or expense transaction for the authenticated user.
 
-    tool = tools_vs_function_map.get(step.name)
+        Use this tool when the user wants to record a new transaction.
 
-    if not tool:
-        return None
+        Args:
+            data: Transaction details, including amount, transaction type,
+                category, note, and transaction date.
 
-    return await tool(
-        **step.arguments,
-        user_id=user_id,
-        session=session
-    )
+        Returns:
+            The newly created transaction, including its ID and details.
+        """
 
+        transaction = await transaction_service.create_transaction(
+            data,
+            current_user,
+            session,
+        )
+
+        return TransactionResponse.model_validate(
+            transaction,
+            from_attributes=True,
+        ).model_dump(mode="json")
+
+    @tool
+    async def update_transaction(transaction_id: int, data: TransactionUpdate) -> dict:
+        """
+        Update an existing income or expense transaction belonging to
+        the authenticated user.
+
+        Use this tool when the user explicitly requests a change to an
+        existing transaction.
+
+        Args:
+            transaction_id: ID of the transaction to update.
+            data: Fields to update, such as amount, transaction type,
+                category, note, or transaction date. Only provide the
+                fields that need to be changed.
+
+        Returns:
+            The updated transaction, including its ID and updated details.
+        """
+
+        transaction = await transaction_service.update_transaction(
+            transaction_id,
+            data,
+            current_user,
+            session,
+        )
+
+        return TransactionResponse.model_validate(
+            transaction,
+            from_attributes=True,
+        ).model_dump(mode="json")
+
+    @tool
+    async def get_all_transactions_by_date(day: date) -> List[dict]:
+        """
+            get all income or expense transactions for the authenticated user for the given day.
+
+            Args:
+                day: Date to get income or expense transactions for in ISO format.
+
+            Returns:
+                List of income or expense transactions for the authenticated user.
+        """
+
+        results =[]
+        transactions: List[Transaction] = await transaction_service.get_all_transaction_by_date(current_user, day, session)
+
+        for transaction in transactions:
+            results.append(TransactionResponse.model_validate(
+                transaction,
+                from_attributes=True,
+            ).model_dump(mode="json"))
+
+        return results
+
+    @tool
+    async def get_month_on_month_comparison(year: int, month_one: int, month_two: int) -> dict:
+        """
+
+            get the monthly budget difference between two months
+
+            Args:
+                year: Year to get monthly budget difference.
+                month_one: First month.
+                month_two: Second month.
+
+            Returns:
+                Monthly budget difference.
+        """
+
+        monthly_diff = await report_service.get_month_on_month_comparison(year, month_one, month_two, current_user, session)
+        
+        return MonthOnMonthComparisonResponse.model_validate(
+            monthly_diff,
+            from_attributes=True,
+        ).model_dump(mode="json")
+
+    return [
+        create_transaction,
+        update_transaction,
+        get_all_transactions_by_date,
+        get_month_on_month_comparison
+    ]

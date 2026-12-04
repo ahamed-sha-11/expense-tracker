@@ -11,7 +11,10 @@ class Base(DeclarativeBase):
     pass
 
 
-engine = create_async_engine(DATABASE_URL)
+engine = create_async_engine(
+    DATABASE_URL,
+    connect_args={"server_settings": {"timezone": "UTC"}},
+)
 async_session = async_sessionmaker(engine, expire_on_commit=False)
 
 async def create_db_and_tables() -> None:

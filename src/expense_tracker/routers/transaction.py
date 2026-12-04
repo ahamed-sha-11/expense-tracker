@@ -1,6 +1,6 @@
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from pydantic import AwareDatetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from expense_tracker.core.database import get_async_session
@@ -35,14 +35,14 @@ async def get_all_transactions(
     size: int = Query(100, ge=1, le=100),
     transaction_type: TransactionType | None = Query(None, description="1 = income, 2 = expense"),
     category: int | None = Query(None, ge=-3, description="Category id"),
-    start_date: AwareDatetime | None = Query(None, description="Inclusive, with time zone, e.g. 2026-10-01T00:00:00+05:30"),
-    end_date: AwareDatetime | None = Query(None, description="Inclusive, with time zone, e.g. 2026-10-31T23:59:59+05:30"),
+    start_date: date | None = Query(None, description="Inclusive, e.g. 2026-10-01"),
+    end_date: date | None = Query(None, description="Inclusive, e.g. 2026-10-31"),
     session: AsyncSession = Depends(get_async_session),
     current_user: User = Depends(get_current_user),
 ):
     try:
         return await transaction_service.get_all_transactions(
-            current_user.id,
+            current_user,
             session,
             page,
             size,
@@ -61,7 +61,7 @@ async def get_monthly_report(
     session: AsyncSession = Depends(get_async_session),
     current_user: User = Depends(get_current_user),
 ):
-    return await report_service.get_monthly_report(year, month, current_user.id, session)
+    return await report_service.get_monthly_report(year, month, current_user, session)
 
 @transaction_router.get("/month-comparison", response_model=MonthOnMonthComparisonResponse)
 async def get_month_comparison(
@@ -71,7 +71,7 @@ async def get_month_comparison(
     session: AsyncSession = Depends(get_async_session),
     current_user: User = Depends(get_current_user)
 ):
-    return await report_service.get_month_on_month_comparison(year, month_one, month_two, current_user.id, session)
+    return await report_service.get_month_on_month_comparison(year, month_one, month_two, current_user, session)
     
 
 
@@ -94,7 +94,7 @@ async def create_transaction(
     current_user: User = Depends(get_current_user),
 ):
     try:
-        return await transaction_service.create_transaction(transaction, current_user.id, session)
+        return await transaction_service.create_transaction(transaction, current_user, session)
     except NegativeTransactionException as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except CategoryNotFoundException as e:
@@ -108,7 +108,7 @@ async def update_transaction(
     current_user: User = Depends(get_current_user),
 ):
     try:
-        return await transaction_service.update_transaction(transaction_id, data, current_user.id, session)
+        return await transaction_service.update_transaction(transaction_id, data, current_user, session)
     except TransactionNotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except CategoryNotFoundException as e:

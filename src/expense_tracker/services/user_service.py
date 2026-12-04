@@ -19,6 +19,7 @@ async def create_user(data : UserCreate, session : AsyncSession) -> User:
         email=email,
         username=data.username,
         password_hash=hashed_password,
+        timezone=data.timezone,
     )
 
     session.add(user)
