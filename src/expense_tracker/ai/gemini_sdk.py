@@ -2,7 +2,6 @@ from langchain.chat_models import init_chat_model
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from expense_tracker.ai import ai_tools
-from expense_tracker.ai.ai_tools import tools
 from expense_tracker.models.user import User
 from expense_tracker.schemas.llm import LLMDto, ChatResponse
 
@@ -25,8 +24,9 @@ async def call_gemini(data: LLMDto, user: User, session: AsyncSession) -> ChatRe
 
     gemini_api_key = data.api_key
     model = init_chat_model(
-        model=LLMDto.model,
-        api_key=gemini_api_key
+        model=data.model,
+        model_provider="google_genai",
+        api_key=gemini_api_key,
     )
 
     model = model.bind_tools(ai_tools.get_available_tools(user, session))

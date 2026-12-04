@@ -1,9 +1,7 @@
 from datetime import date
 from typing import List
-from unittest import result
 
 from langchain_core.tools import tool
-from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from expense_tracker.models import Transaction
@@ -104,20 +102,28 @@ def get_available_tools(
     @tool
     async def get_month_on_month_comparison(year: int, month_one: int, month_two: int) -> dict:
         """
+            Compare the authenticated user's total income and total expenses
+            between two months of the same year.
 
-            get the monthly budget difference between two months
+            Use this tool when the user asks how their income, spending, or
+            savings changed from one month to another, for example
+            "Did I spend more in March than in February?" or
+            "Compare my income for January and June 2026".
+            Both months must be in the same year. To compare months from
+            different years, ask the user to choose one year.
 
             Args:
-                year: Year to get monthly budget difference.
-                month_one: First month.
-                month_two: Second month.
+                year: Year that both months belong to, for example 2026.
+                month_one: First month to compare, as a number from 1 to 12.
+                month_two: Second month to compare, as a number from 1 to 12.
 
             Returns:
-                Monthly budget difference.
+                Income and expense totals for both months, plus the difference
+                for each (later month minus earlier month).
         """
 
         monthly_diff = await report_service.get_month_on_month_comparison(year, month_one, month_two, current_user, session)
-        
+
         return MonthOnMonthComparisonResponse.model_validate(
             monthly_diff,
             from_attributes=True,
