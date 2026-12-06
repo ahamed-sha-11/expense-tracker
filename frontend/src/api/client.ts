@@ -50,9 +50,19 @@ interface FastApiErrorItem {
 //   {"detail": "Transaction not found"}
 //   {"detail": "Some fields are invalid", "errors": [{"field": "amount", "message": "..."}]}
 //   {"detail": [{"loc": ["body", "amount"], "msg": "..."}]}   (FastAPI's default)
+// What people using the app see when the server is down or crashes. The technical reason goes to
+// the browser console for developers, never on screen.
+export const SERVER_PROBLEM_MESSAGE = "Something went wrong on our side. Please try again later.";
+
 export function readErrorBody(status: number, body: unknown): ApiError {
-  let message = "Something went wrong (error " + status + ").";
+  let message = "Something went wrong. Please try again.";
   const fieldErrors: Record<string, string> = {};
+
+  // A server error's details mean nothing to the person using the app
+  if (status >= 500) {
+    console.error("Server error " + status, body);
+    return new ApiError(status, SERVER_PROBLEM_MESSAGE, fieldErrors);
+  }
 
   if (body === null || typeof body !== "object") {
     return new ApiError(status, message, fieldErrors);
@@ -128,10 +138,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       headers: headers,
       body: body,
     });
-  } catch {
-    // The browser hides the reason: the server may be down, or it crashed and its
-    // error reply had no cross-origin headers. Say both, so nobody chases the wrong one.
-    throw new ApiError(0, "Couldn't get an answer from the server. Check that the backend is running and look at its logs for errors.", {});
+  } catch (problem) {
+    // The server is down, or it crashed and its reply had no cross-origin headers.
+    // Developers: check the backend is running and read its logs.
+    console.error("No answer from " + path, problem);
+    throw new ApiError(0, SERVER_PROBLEM_MESSAGE, {});
   }
 
   // Only a request that carried a token can mean "your session ended".

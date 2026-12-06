@@ -47,7 +47,7 @@ const RECENT_COUNT = 7;
 export function OverviewPage() {
   const user = useUser();
   const navigate = useNavigate();
-  const { categories, categoryNames } = useCategories();
+  const { categories, categoryNames, addCategory } = useCategories();
 
   const now = nowInZone(user.timezone);
   const thisMonth: YearMonth = { year: now.year, month: now.month };
@@ -278,6 +278,7 @@ export function OverviewPage() {
           mode={{ kind: "add", preset: addPreset }}
           categories={categories}
           timeZone={user.timezone}
+          onAddCategory={addCategory}
           onClose={function () {
             setAddPreset(null);
           }}
@@ -330,7 +331,7 @@ function MonthSummary({ data, title, earlierMonthName }: MonthSummaryProps) {
           <PersonInIcon className="icon-neutral" />
           <span className="stat-label">
             Owed to you
-            <small>Lent this month</small>
+            <small>Not paid back yet</small>
           </span>
           <span className="stat-value">{formatMoney(toNumber(data.report.owed_to_me))}</span>
         </li>
@@ -338,7 +339,7 @@ function MonthSummary({ data, title, earlierMonthName }: MonthSummaryProps) {
           <PersonOutIcon className="icon-neutral" />
           <span className="stat-label">
             You owe
-            <small>Borrowed this month</small>
+            <small>Still to pay back</small>
           </span>
           <span className="stat-value">{formatMoney(toNumber(data.report.i_owe))}</span>
         </li>

@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { useAuth, useUser } from "../auth/AuthContext";
+import { CategoriesPanel } from "../components/CategoriesPanel";
 import { GeminiKeyPanel } from "../components/GeminiKeyPanel";
 import { Panel } from "../components/Panel";
 import { Picklist } from "../components/Picklist";
@@ -63,6 +64,8 @@ export function SettingsPage() {
         </Panel>
 
         <GeminiKeyPanel />
+
+        <CategoriesPanel />
       </div>
     </section>
   );

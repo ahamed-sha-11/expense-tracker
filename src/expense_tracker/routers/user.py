@@ -47,7 +47,3 @@ async def login(
 @user_router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(get_current_user)])
 async def logout(token: str = Depends(oauth2_scheme), redis: Redis = Depends(get_redis)):
     await session_service.delete_session(token, redis)
-
-@user_router.get("/redis-check")
-async def redis_check(redis: Redis = Depends(get_redis)):
-    return {"redis": await redis.ping()}

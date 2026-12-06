@@ -21,6 +21,7 @@ const SUGGESTIONS = [
 ];
 
 const MAX_PROMPT_LENGTH = 500;
+const ASSISTANT_FAILED_MESSAGE = "The assistant didn't answer. Please try again later.";
 
 export function AssistantPage() {
   const { state } = useLlmCredentials();
@@ -62,11 +63,9 @@ export function AssistantPage() {
       const answer = await api.askAssistant(trimmed);
       reply = { id: nextId + 1, from: "assistant", text: answer.message };
     } catch (error) {
-      let reason = "Try again in a moment.";
-      if (error instanceof Error) {
-        reason = error.message;
-      }
-      reply = { id: nextId + 1, from: "failed", text: reason };
+      // The person chatting gets a plain message; the details go to the console for developers
+      console.error("Assistant request failed", error);
+      reply = { id: nextId + 1, from: "failed", text: ASSISTANT_FAILED_MESSAGE };
     }
 
     conversation = [...conversation, reply];
@@ -129,7 +128,7 @@ export function AssistantPage() {
             if (message.from === "failed") {
               return (
                 <div className="msg failed" key={message.id} role="alert">
-                  <strong>The assistant didn't answer.</strong> {message.text}
+                  {message.text}
                 </div>
               );
             }

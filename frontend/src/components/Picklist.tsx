@@ -11,6 +11,12 @@ export interface PicklistOption {
   label: string;
 }
 
+// An extra last row that does something instead of picking a value, like "+ Add category"
+export interface PicklistAction {
+  label: string;
+  onSelect: () => void;
+}
+
 interface PicklistProps {
   labelId: string;
   options: PicklistOption[];
@@ -18,9 +24,10 @@ interface PicklistProps {
   onChange: (value: string) => void;
   searchable?: boolean;
   disabled?: boolean;
+  action?: PicklistAction;
 }
 
-export function Picklist({ labelId, options, value, onChange, searchable = false, disabled = false }: PicklistProps) {
+export function Picklist({ labelId, options, value, onChange, searchable = false, disabled = false, action }: PicklistProps) {
   const listId = useId();
   const valueId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -37,6 +44,13 @@ export function Picklist({ labelId, options, value, onChange, searchable = false
   const visibleOptions = options.filter(function (option) {
     return option.label.toLowerCase().includes(typed);
   });
+
+  // The action row, when there is one, comes after the options and can be highlighted like them
+  let rowCount = visibleOptions.length;
+  if (action !== undefined) {
+    rowCount = rowCount + 1;
+  }
+  const actionIndex = visibleOptions.length;
 
   let selectedLabel = "";
   for (const option of options) {
@@ -115,16 +129,24 @@ export function Picklist({ labelId, options, value, onChange, searchable = false
     closeList(true);
   }
 
+  function runAction() {
+    if (action === undefined) {
+      return;
+    }
+    closeList(false);
+    action.onSelect();
+  }
+
   function moveActive(step: number) {
-    if (visibleOptions.length === 0) {
+    if (rowCount === 0) {
       return;
     }
     let next = activeIndex + step;
     if (next < 0) {
       next = 0;
     }
-    if (next > visibleOptions.length - 1) {
-      next = visibleOptions.length - 1;
+    if (next > rowCount - 1) {
+      next = rowCount - 1;
     }
     setActiveIndex(next);
   }
@@ -151,8 +173,10 @@ export function Picklist({ labelId, options, value, onChange, searchable = false
       moveActive(-1);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      if (visibleOptions.length > 0) {
+      if (activeIndex < visibleOptions.length) {
         choose(visibleOptions[activeIndex]);
+      } else if (activeIndex === actionIndex) {
+        runAction();
       }
     } else if (event.key === "Tab") {
       closeList(false);
@@ -160,7 +184,7 @@ export function Picklist({ labelId, options, value, onChange, searchable = false
   }
 
   let activeDescendant: string | undefined = undefined;
-  if (open && visibleOptions.length > 0) {
+  if (open && rowCount > 0) {
     activeDescendant = listId + "-" + activeIndex;
   }
 
@@ -211,7 +235,7 @@ export function Picklist({ labelId, options, value, onChange, searchable = false
 
           <ul className="picklist-options" id={listId} role="listbox" aria-labelledby={labelId} ref={listRef}>
             {visibleOptions.length === 0 && (
-              <li className="picklist-empty">Nothing matches “{searchText}”. Try a city name.</li>
+              <li className="picklist-empty">Nothing matches “{searchText}”.</li>
             )}
             {visibleOptions.map(function (option, index) {
               let className = "picklist-option";
@@ -242,6 +266,25 @@ export function Picklist({ labelId, options, value, onChange, searchable = false
                 </li>
               );
             })}
+            {action !== undefined && (
+              <li
+                id={listId + "-" + actionIndex}
+                role="option"
+                aria-selected={false}
+                className={activeIndex === actionIndex ? "picklist-option picklist-action active" : "picklist-option picklist-action"}
+                onMouseDown={function (event) {
+                  event.preventDefault();
+                }}
+                onMouseMove={function () {
+                  if (activeIndex !== actionIndex) {
+                    setActiveIndex(actionIndex);
+                  }
+                }}
+                onClick={runAction}
+              >
+                {action.label}
+              </li>
+            )}
           </ul>
         </div>
       )}

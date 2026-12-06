@@ -49,7 +49,7 @@ const TYPE_OPTIONS: PicklistOption[] = [
 
 export function TransactionsPage() {
   const user = useUser();
-  const { categories, categoryNames } = useCategories();
+  const { categories, categoryNames, addCategory } = useCategories();
 
   const typeLabelId = useId();
   const categoryLabelId = useId();
@@ -302,6 +302,7 @@ export function TransactionsPage() {
           mode={dialogMode}
           categories={categories}
           timeZone={user.timezone}
+          onAddCategory={addCategory}
           onClose={function () {
             setDialogMode(null);
           }}

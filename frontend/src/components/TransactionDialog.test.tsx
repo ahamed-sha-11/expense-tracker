@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import * as api from "../api/endpoints";
@@ -209,5 +210,93 @@ describe("TransactionDialog", function () {
 
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("adding a category from the dialog", function () {
+  // Stands in for the page: keeps the category list and adds to it, like CategoriesContext does
+  function DialogWithCategories({ onAdd }: { onAdd: (name: string) => Promise<Category> }) {
+    const [categories, setCategories] = useState<Category[]>(CATEGORIES);
+    return (
+      <TransactionDialog
+        mode={{ kind: "add", preset: "expense" }}
+        categories={categories}
+        timeZone="Asia/Kolkata"
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        onAddCategory={async function (name) {
+          const created = await onAdd(name);
+          setCategories([...categories, created]);
+          return created;
+        }}
+      />
+    );
+  }
+
+  it("ends the category list with + Add category, then creates and selects the new one", async function () {
+    const user = userEvent.setup();
+    const onAdd = vi.fn().mockResolvedValue({ id: 30, name: "Pets", is_default: false });
+    vi.mocked(api.createTransaction).mockResolvedValue({ ...SAVED, id: 77 });
+    render(<DialogWithCategories onAdd={onAdd} />);
+
+    await user.click(screen.getByRole("button", { name: /category/i }));
+    await user.click(screen.getByRole("option", { name: "+ Add category" }));
+
+    const nameBox = screen.getByRole("textbox", { name: "Category name" });
+    expect(nameBox).toHaveFocus();
+    await user.type(nameBox, "Pets{Enter}");
+
+    expect(onAdd).toHaveBeenCalledWith("Pets");
+    expect(screen.queryByRole("textbox", { name: "Category name" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /category/i })).toHaveTextContent("Pets");
+
+    // Enter in the name box must not have saved the transaction
+    expect(api.createTransaction).not.toHaveBeenCalled();
+
+    await user.type(screen.getByRole("textbox", { name: "Amount" }), "350");
+    await user.click(screen.getByRole("button", { name: "Save transaction" }));
+    expect(vi.mocked(api.createTransaction).mock.calls[0][0].category).toBe(30);
+  });
+
+  it("shows the backend's message when the name is taken", async function () {
+    const user = userEvent.setup();
+    const onAdd = vi.fn().mockRejectedValue(new ApiError(409, "Category 'Groceries' already exists", {}));
+    render(<DialogWithCategories onAdd={onAdd} />);
+
+    await user.click(screen.getByRole("button", { name: /category/i }));
+    await user.click(screen.getByRole("option", { name: "+ Add category" }));
+    await user.type(screen.getByRole("textbox", { name: "Category name" }), "Groceries");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("Category 'Groceries' already exists")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Category name" })).toBeInTheDocument();
+  });
+
+  it("Escape in the name box closes only the name box", async function () {
+    const user = userEvent.setup();
+    render(<DialogWithCategories onAdd={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: /category/i }));
+    await user.click(screen.getByRole("option", { name: "+ Add category" }));
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("textbox", { name: "Category name" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Add transaction" })).toBeInTheDocument();
+  });
+
+  it("leaves out + Add category when the page doesn't offer it", async function () {
+    const user = userEvent.setup();
+    render(
+      <TransactionDialog
+        mode={{ kind: "add", preset: "expense" }}
+        categories={CATEGORIES}
+        timeZone="Asia/Kolkata"
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /category/i }));
+    expect(screen.queryByRole("option", { name: "+ Add category" })).not.toBeInTheDocument();
   });
 });

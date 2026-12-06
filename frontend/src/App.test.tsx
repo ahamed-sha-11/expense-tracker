@@ -380,7 +380,8 @@ describe("the assistant", function () {
     await user.click(await screen.findByRole("button", { name: "What did I spend yesterday?" }));
 
     const failure = await screen.findByRole("alert");
-    expect(failure).toHaveTextContent("The assistant didn't answer.");
-    expect(failure).toHaveTextContent("Gemini rejected the request");
+    expect(failure).toHaveTextContent("The assistant didn't answer. Please try again later.");
+    // The backend's technical reason stays off the screen
+    expect(failure).not.toHaveTextContent("Gemini rejected the request");
   });
 });

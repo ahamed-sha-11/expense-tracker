@@ -32,8 +32,14 @@ describe("readErrorBody", function () {
     expect(error.fieldErrors).toEqual({ password: "Too short" });
   });
 
+  it("hides server error details behind a plain message", function () {
+    const error = readErrorBody(500, { detail: "asyncpg UndefinedColumnError: users.timezone" });
+    expect(error.message).toBe("Something went wrong on our side. Please try again later.");
+    expect(error.message).not.toContain("asyncpg");
+  });
+
   it("falls back to a generic message for an empty body", function () {
-    expect(readErrorBody(500, null).message).toBe("Something went wrong (error 500).");
+    expect(readErrorBody(400, null).message).toBe("Something went wrong. Please try again.");
   });
 });
 
@@ -58,7 +64,7 @@ describe("request", function () {
 
   it("turns a network failure into a readable error", async function () {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
-    await expect(request("/users/me")).rejects.toThrow("Couldn't get an answer from the server. Check that the backend is running and look at its logs for errors.");
+    await expect(request("/users/me")).rejects.toThrow("Something went wrong on our side. Please try again later.");
   });
 
   it("throws ApiError with the backend message", async function () {

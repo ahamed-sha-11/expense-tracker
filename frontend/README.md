@@ -14,6 +14,11 @@ npm run dev        # http://localhost:5173
 Open it at **localhost**:5173, not 127.0.0.1: the backend only accepts requests from the origin in `FRONTEND_ORIGINS`.
 To use a backend somewhere else, copy `.env.example` to `.env.local` and change `VITE_API_URL`.
 
+## Sample data
+
+On an empty database, `node scripts/seed-demo.mjs` creates a demo account with about six months of
+realistic transactions through the API. The login is listed in `../docs/dummy-accounts.md`.
+
 ## Check it
 
 ```sh

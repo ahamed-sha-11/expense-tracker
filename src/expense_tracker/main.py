@@ -30,7 +30,13 @@ async def lifespan(app: fastapi.FastAPI) -> AsyncIterator[None]:
     await app.state.redis.aclose()
     await engine.dispose()
 
-app = fastapi.FastAPI(lifespan=lifespan)
+# No /docs, /redoc or /openapi.json: the API's shape isn't published
+app = fastapi.FastAPI(
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 
 app.add_middleware(
     CORSMiddleware,

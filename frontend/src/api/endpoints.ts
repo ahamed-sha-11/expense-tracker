@@ -52,6 +52,18 @@ export function getCategories(): Promise<Category[]> {
   return request<Category[]>("/categories/", { query: { page: 1, size: 100 } });
 }
 
+export function createCategory(name: string): Promise<Category> {
+  return request<Category>("/categories/", { method: "POST", json: { name: name } });
+}
+
+export function renameCategory(id: number, name: string): Promise<Category> {
+  return request<Category>("/categories/" + id, { method: "PATCH", json: { name: name } });
+}
+
+export function deleteCategory(id: number): Promise<void> {
+  return request<void>("/categories/" + id, { method: "DELETE" });
+}
+
 // ---------- Transactions ----------
 
 export function getTransactions(filters: TransactionFilters): Promise<TransactionPage> {

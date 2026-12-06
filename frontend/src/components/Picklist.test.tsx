@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Picklist } from "./Picklist";
 import type { PicklistOption } from "./Picklist";
 
@@ -96,5 +96,50 @@ describe("Picklist", function () {
 
     expect(screen.queryAllByRole("option")).toHaveLength(0);
     expect(screen.getByText(/nothing matches/i)).toBeInTheDocument();
+  });
+});
+
+describe("Picklist action row", function () {
+  function ActionHarness({ onAction }: { onAction: () => void }) {
+    const [value, setValue] = useState("a");
+    return (
+      <div>
+        <span id="label">Fruit</span>
+        <Picklist
+          labelId="label"
+          options={FRUIT}
+          value={value}
+          onChange={setValue}
+          action={{ label: "+ Add fruit", onSelect: onAction }}
+        />
+        <p data-testid="chosen">{value}</p>
+      </div>
+    );
+  }
+
+  it("shows the action last and runs it on click without changing the value", async function () {
+    const user = userEvent.setup();
+    const onAction = vi.fn();
+    render(<ActionHarness onAction={onAction} />);
+
+    await user.click(screen.getByRole("button", { name: /fruit/i }));
+    const rows = screen.getAllByRole("option");
+    expect(rows[rows.length - 1]).toHaveTextContent("+ Add fruit");
+
+    await user.click(screen.getByRole("option", { name: "+ Add fruit" }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("chosen")).toHaveTextContent("a");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("can be reached with the arrow keys", async function () {
+    const user = userEvent.setup();
+    const onAction = vi.fn();
+    render(<ActionHarness onAction={onAction} />);
+
+    screen.getByRole("button", { name: /fruit/i }).focus();
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
+
+    expect(onAction).toHaveBeenCalledTimes(1);
   });
 });
