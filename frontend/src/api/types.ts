@@ -114,3 +114,23 @@ export interface LlmCredentialChanges {
 export interface ChatReply {
   message: string;
 }
+
+// From GET /transactions/month-comparison. Differences are month_two minus month_one,
+// and the backend always puts the earlier month in month_one. Percentages are null when a month had no income.
+export interface MonthComparison {
+  year: number;
+  month_one: number;
+  month_two: number;
+  month_one_income: string;
+  month_two_income: string;
+  income_difference: string;
+  month_one_expense: string;
+  month_two_expense: string;
+  expense_difference: string;
+  month_one_spend_percentage: number | null;
+  month_two_spend_percentage: number | null;
+  spend_percentage_difference: number | null;
+  month_one_savings_percentage: number | null;
+  month_two_savings_percentage: number | null;
+  savings_percentage_difference: number | null;
+}

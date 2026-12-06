@@ -1,4 +1,4 @@
-// Settings panel for the Gemini key the assistant uses: add, change model, replace, pause or remove.
+// Settings panel for the Gemini key the assistant uses: add, change model, replace or remove.
 // The full key is only ever typed in and sent once; the backend shows it back masked.
 
 import { useId, useState } from "react";
@@ -10,7 +10,6 @@ import { useLlmCredentials } from "../data/useLlmCredentials";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Panel } from "./Panel";
 
-const DEFAULT_MODEL = "gemini-2.5-flash";
 const MIN_KEY_LENGTH = 12;
 
 export function GeminiKeyPanel() {
@@ -20,7 +19,8 @@ export function GeminiKeyPanel() {
   const modelId = useId();
 
   const [keyText, setKeyText] = useState("");
-  const [modelText, setModelText] = useState("");
+  // null until the user edits the model box; then it holds what they typed
+  const [modelDraft, setModelDraft] = useState<string | null>(null);
   const [replacingKey, setReplacingKey] = useState(false);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -28,12 +28,16 @@ export function GeminiKeyPanel() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [confirmingRemove, setConfirmingRemove] = useState(false);
 
-  // The model box shows the saved model until the user types something else
-  let savedModel = DEFAULT_MODEL;
+  // The model box shows the saved model until the user edits it. There is no default:
+  // the backend needs a model name, and which one to use is the user's choice.
+  let savedModel = "";
   if (state.status === "saved") {
     savedModel = state.credentials.model;
   }
-  const shownModel = modelText === "" ? savedModel : modelText;
+  let shownModel = savedModel;
+  if (modelDraft !== null) {
+    shownModel = modelDraft;
+  }
 
   function startWork() {
     setWorking(true);
@@ -52,6 +56,14 @@ export function GeminiKeyPanel() {
     }
   }
 
+  function modelLooksValid(): boolean {
+    if (shownModel.trim() === "") {
+      setFieldErrors({ model: "Enter the model name, for example gemini-2.5-flash." });
+      return false;
+    }
+    return true;
+  }
+
   function keyLooksValid(): boolean {
     if (keyText.trim().length < MIN_KEY_LENGTH) {
       setFieldErrors({ api_key: "Paste the whole key. It's at least " + MIN_KEY_LENGTH + " characters." });
@@ -62,7 +74,7 @@ export function GeminiKeyPanel() {
 
   async function saveNewKey(event: FormEvent) {
     event.preventDefault();
-    if (!keyLooksValid()) {
+    if (!keyLooksValid() || !modelLooksValid()) {
       return;
     }
     startWork();
@@ -70,7 +82,7 @@ export function GeminiKeyPanel() {
       const saved = await api.saveLlmCredentials({ api_key: keyText.trim(), model: shownModel.trim() });
       setState({ status: "saved", credentials: saved });
       setKeyText("");
-      setModelText("");
+      setModelDraft(null);
       setWorking(false);
       setMessage("Key saved. The assistant can use it now.");
     } catch (error) {
@@ -81,6 +93,10 @@ export function GeminiKeyPanel() {
   async function saveChanges(event: FormEvent) {
     event.preventDefault();
     if (state.status !== "saved") {
+      return;
+    }
+
+    if (!modelLooksValid()) {
       return;
     }
 
@@ -104,29 +120,10 @@ export function GeminiKeyPanel() {
       const saved = await api.updateLlmCredentials(changes);
       setState({ status: "saved", credentials: saved });
       setKeyText("");
-      setModelText("");
+      setModelDraft(null);
       setReplacingKey(false);
       setWorking(false);
       setMessage("Changes saved.");
-    } catch (error) {
-      showFailure(error);
-    }
-  }
-
-  async function toggleActive() {
-    if (state.status !== "saved") {
-      return;
-    }
-    startWork();
-    try {
-      const saved = await api.updateLlmCredentials({ is_active: !state.credentials.is_active });
-      setState({ status: "saved", credentials: saved });
-      setWorking(false);
-      if (saved.is_active) {
-        setMessage("Assistant turned on.");
-      } else {
-        setMessage("Assistant paused. Your key stays saved.");
-      }
     } catch (error) {
       showFailure(error);
     }
@@ -136,7 +133,7 @@ export function GeminiKeyPanel() {
     await api.deleteLlmCredentials();
     setConfirmingRemove(false);
     setState({ status: "none" });
-    setModelText("");
+    setModelDraft(null);
     setReplacingKey(false);
     setMessage("Key removed.");
   }
@@ -172,9 +169,10 @@ export function GeminiKeyPanel() {
         type="text"
         maxLength={100}
         spellCheck={false}
+        placeholder="For example gemini-2.5-flash"
         value={shownModel}
         onChange={function (event) {
-          setModelText(event.target.value);
+          setModelDraft(event.target.value);
         }}
       />
       {fieldErrors.model !== undefined && <p className="field-error">{fieldErrors.model}</p>}
@@ -226,9 +224,6 @@ export function GeminiKeyPanel() {
           <p className="panel-hint">The assistant uses this key. Only the first and last four characters are shown.</p>
           <div className="key-line figure">
             <span>{state.credentials.masked_key}</span>
-            <span className={state.credentials.is_active ? "status-on" : "status-off"}>
-              {state.credentials.is_active ? "Active" : "Paused"}
-            </span>
           </div>
           {replacingKey && keyField}
           {modelField}
@@ -249,9 +244,6 @@ export function GeminiKeyPanel() {
                 Replace key
               </button>
             )}
-            <button type="button" className="button-quiet" onClick={toggleActive} disabled={working}>
-              {state.credentials.is_active ? "Pause assistant" : "Turn on assistant"}
-            </button>
             <button
               type="button"
               className="button-quiet"

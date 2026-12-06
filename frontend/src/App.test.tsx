@@ -45,7 +45,6 @@ function report(earned: string, spent: string): MonthlyReport {
 
 let transactions: Transaction[] = [];
 let calls: FakeCall[] = [];
-let reportsAsked = 0;
 let savedKey: { id: number; masked_key: string; model: string; is_active: boolean } | null = null;
 let chatFails = false;
 
@@ -111,12 +110,27 @@ async function fakeFetch(input: string, options: RequestInit = {}): Promise<Resp
     return jsonResponse(200, CATEGORIES);
   }
   if (url.pathname === "/transactions/monthly-report") {
-    reportsAsked = reportsAsked + 1;
-    // The first report asked for is the month shown, the second is the month before it
-    if (reportsAsked % 2 === 1) {
-      return jsonResponse(200, report("62000.00", "43580.00"));
-    }
-    return jsonResponse(200, report("58500.00", "47900.00"));
+    return jsonResponse(200, report("62000.00", "43580.00"));
+  }
+  if (url.pathname === "/transactions/month-comparison") {
+    // Shaped like the backend's MonthOnMonthComparisonResponse: October 58,500 / 47,900 against November 62,000 / 43,580
+    return jsonResponse(200, {
+      year: 2026,
+      month_one: Number(url.searchParams.get("month_one")),
+      month_two: Number(url.searchParams.get("month_two")),
+      month_one_income: "58500.00",
+      month_two_income: "62000.00",
+      income_difference: "3500.00",
+      month_one_expense: "47900.00",
+      month_two_expense: "43580.00",
+      expense_difference: "-4320.00",
+      month_one_spend_percentage: 81.88,
+      month_two_spend_percentage: 70.29,
+      spend_percentage_difference: -11.59,
+      month_one_savings_percentage: 18.12,
+      month_two_savings_percentage: 29.709677,
+      savings_percentage_difference: 11.59,
+    });
   }
   if (url.pathname === "/transactions/" && method === "GET") {
     return jsonResponse(200, {
@@ -151,8 +165,10 @@ function renderApp(path: string) {
 }
 
 beforeEach(function () {
+  // Pin "today" to 6 Dec 2026 (India time), so the month shown doesn't depend on when the tests run
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-06T05:00:00Z"));
   calls = [];
-  reportsAsked = 0;
   savedKey = null;
   chatFails = false;
   transactions = [
@@ -178,6 +194,7 @@ beforeEach(function () {
 
 afterEach(function () {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 async function logInAsDemo() {
@@ -320,15 +337,33 @@ describe("the assistant", function () {
 
     await user.click(screen.getByRole("link", { name: "Settings" }));
     await user.type(await screen.findByLabelText("API key"), "AIzaTESTKEY000000kQf");
+    await user.type(screen.getByLabelText("Model"), "gemini-2.5-flash");
     await user.click(screen.getByRole("button", { name: "Save key" }));
 
     expect(await screen.findByText("AIza••••0kQf")).toBeInTheDocument();
-    expect(screen.getByText("Active")).toBeInTheDocument();
+    // The backend never checks is_active, so the screen offers no pause or "Active" status
+    expect(screen.queryByText("Active")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /pause/i })).not.toBeInTheDocument();
 
     const saveCall = calls.find(function (call) {
       return call.path === "/llm/credentials" && call.method === "POST";
     });
     expect(saveCall?.body).toEqual({ api_key: "AIzaTESTKEY000000kQf", model: "gemini-2.5-flash" });
+  });
+
+  it("asks for a model name, since the backend has no default", async function () {
+    const user = await logInAsDemo();
+
+    await user.click(screen.getByRole("link", { name: "Settings" }));
+    expect(await screen.findByLabelText("Model")).toHaveValue("");
+    await user.type(screen.getByLabelText("API key"), "AIzaTESTKEY000000kQf");
+    await user.click(screen.getByRole("button", { name: "Save key" }));
+
+    expect(screen.getByText(/enter the model name/i)).toBeInTheDocument();
+    const saveCalls = calls.filter(function (call) {
+      return call.path === "/llm/credentials" && call.method === "POST";
+    });
+    expect(saveCalls).toHaveLength(0);
   });
 
   it("refuses a key that is too short without calling the server", async function () {
@@ -383,5 +418,48 @@ describe("the assistant", function () {
     expect(failure).toHaveTextContent("The assistant didn't answer. Please try again later.");
     // The backend's technical reason stays off the screen
     expect(failure).not.toHaveTextContent("Gemini rejected the request");
+  });
+});
+
+describe("month comparison", function () {
+  it("uses the backend's month-comparison endpoint for the month before", async function () {
+    await logInAsDemo();
+    await screen.findByText(/₹3,500 more than November/);
+
+    const comparisonCall = calls.find(function (call) {
+      return call.path === "/transactions/month-comparison";
+    });
+    expect(comparisonCall?.search).toBe("?year=2026&month_one=11&month_two=12");
+  });
+
+  it("shows no comparison in January, because the backend compares within one year only", async function () {
+    vi.setSystemTime(new Date("2027-01-15T05:00:00Z"));
+    await logInAsDemo();
+
+    const summary = await screen.findByRole("region", { name: "This month" });
+    expect(within(summary).getAllByText("No comparison with last December")).toHaveLength(2);
+    const comparisonCalls = calls.filter(function (call) {
+      return call.path === "/transactions/month-comparison";
+    });
+    expect(comparisonCalls).toHaveLength(0);
+  });
+});
+
+describe("assistant page address", function () {
+  it("lives at /llm", async function () {
+    saveToken("good-token");
+    renderApp("/llm");
+    expect(await screen.findByRole("heading", { name: "Assistant" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Assistant" })).toHaveAttribute("href", "/llm");
+  });
+});
+
+describe("report year limits", function () {
+  it("stops at January 2000, the earliest month the backend's reports accept", async function () {
+    vi.setSystemTime(new Date("2000-01-15T05:00:00Z"));
+    await logInAsDemo();
+
+    expect(await screen.findByRole("heading", { name: "January 2000" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
   });
 });

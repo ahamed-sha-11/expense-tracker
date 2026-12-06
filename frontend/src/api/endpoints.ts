@@ -8,6 +8,7 @@ import type {
   LlmCredentials,
   NewLlmCredentials,
   MonthlyReport,
+  MonthComparison,
   NewTransaction,
   NewUser,
   Transaction,
@@ -48,8 +49,23 @@ export function logout(): Promise<void> {
 
 // ---------- Categories ----------
 
-export function getCategories(): Promise<Category[]> {
-  return request<Category[]>("/categories/", { query: { page: 1, size: 100 } });
+// The backend returns at most 100 categories per page, so keep asking until a page comes back short
+const CATEGORY_PAGE_SIZE = 100;
+
+export async function getCategories(): Promise<Category[]> {
+  const all: Category[] = [];
+  let page = 1;
+
+  while (true) {
+    const batch = await request<Category[]>("/categories/", { query: { page: page, size: CATEGORY_PAGE_SIZE } });
+    for (const category of batch) {
+      all.push(category);
+    }
+    if (batch.length < CATEGORY_PAGE_SIZE) {
+      return all;
+    }
+    page = page + 1;
+  }
 }
 
 export function createCategory(name: string): Promise<Category> {
@@ -95,6 +111,13 @@ export function deleteTransaction(id: number): Promise<void> {
 
 export function getMonthlyReport(year: number, month: number): Promise<MonthlyReport> {
   return request<MonthlyReport>("/transactions/monthly-report", { query: { year: year, month: month } });
+}
+
+// The backend compares two months of the same year only
+export function getMonthComparison(year: number, monthOne: number, monthTwo: number): Promise<MonthComparison> {
+  return request<MonthComparison>("/transactions/month-comparison", {
+    query: { year: year, month_one: monthOne, month_two: monthTwo },
+  });
 }
 
 // ---------- Assistant (LLM) ----------

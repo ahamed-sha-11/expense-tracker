@@ -54,9 +54,8 @@ export function categoryTotals(totals: CategoryTotal[], categories: Category[]):
   return items;
 }
 
-// Change from one month to the next, worded for people: "₹3,500 more than October"
-export function describeChange(current: number, previous: number, previousMonthName: string, format: (value: number) => string): string {
-  const difference = current - previous;
+// A month-to-month difference from the backend, worded for people: "₹3,500 more than October"
+export function describeDifference(difference: number, previousMonthName: string, format: (value: number) => string): string {
   if (difference === 0) {
     return "Same as " + previousMonthName;
   }

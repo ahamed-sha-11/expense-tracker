@@ -3,10 +3,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from expense_tracker.core.database import get_async_session
 from expense_tracker.core.security import get_current_user
+from expense_tracker.exceptions.category import CategoryNotFoundException
 from expense_tracker.exceptions.llm import (
     LLMCredentialsAlreadyExistsException,
     LLMCredentialsNotFoundException,
+    LLMRequestFailedException,
 )
+from expense_tracker.exceptions.transaction import NegativeTransactionException, TransactionNotFoundException
 from expense_tracker.models.user import User
 from expense_tracker.schemas.llm import (
     LLMCredentialCreate,
@@ -74,4 +77,15 @@ async def query_model(
         session: AsyncSession = Depends(get_async_session),
         current_user: User = Depends(get_current_user),
 ):
-    return await llm_chat_service.query_llm(data, current_user, session)
+    try:
+        return await llm_chat_service.query_llm(data, current_user, session)
+    except LLMCredentialsNotFoundException as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except NegativeTransactionException as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except CategoryNotFoundException as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
+    except TransactionNotFoundException as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except LLMRequestFailedException as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))

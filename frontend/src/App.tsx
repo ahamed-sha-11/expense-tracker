@@ -41,7 +41,7 @@ export function App() {
       <Route element={<LoggedInOnly><AppShell /></LoggedInOnly>}>
         <Route path="/" element={<OverviewPage />} />
         <Route path="/transactions" element={<TransactionsPage />} />
-        <Route path="/assistant" element={<AssistantPage />} />
+        <Route path="/llm" element={<AssistantPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

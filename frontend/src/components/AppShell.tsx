@@ -30,7 +30,7 @@ export function AppShell() {
               <CardIcon />
               <span>Transactions</span>
             </NavLink>
-            <NavLink to="/assistant">
+            <NavLink to="/llm">
               <ChatIcon />
               <span>Assistant</span>
             </NavLink>

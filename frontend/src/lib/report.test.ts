@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatMoney } from "./money";
-import { categoryTotals, describeChange, weekTotals } from "./report";
+import { categoryTotals, describeDifference, weekTotals } from "./report";
 
 describe("weekTotals", function () {
   it("groups a 30-day month into five buckets, the last one short", function () {
@@ -56,10 +56,10 @@ describe("categoryTotals", function () {
   });
 });
 
-describe("describeChange", function () {
+describe("describeDifference", function () {
   it("words increases, decreases and no change", function () {
-    expect(describeChange(62000, 58500, "October", formatMoney)).toBe("₹3,500 more than October");
-    expect(describeChange(43580, 47900, "October", formatMoney)).toBe("₹4,320 less than October");
-    expect(describeChange(10, 10, "October", formatMoney)).toBe("Same as October");
+    expect(describeDifference(3500, "October", formatMoney)).toBe("₹3,500 more than October");
+    expect(describeDifference(-4320, "October", formatMoney)).toBe("₹4,320 less than October");
+    expect(describeDifference(0, "October", formatMoney)).toBe("Same as October");
   });
 });

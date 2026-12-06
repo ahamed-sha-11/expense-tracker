@@ -5,20 +5,35 @@ see each month at a glance, and ask an AI assistant about your spending in plain
 
 A FastAPI backend with a React frontend, built while learning FastAPI.
 
+![Overview: the month at a glance, recent transactions, quick actions and monthly charts](screenshots/overview.jpg)
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Transactions with filters, edit and delete](screenshots/transactions.jpg) | ![Adding a transaction, with a searchable category list and "+ Add category"](screenshots/add-transaction.jpg) |
+| **Transactions**: filter by type, category and dates; edit or delete any row. | **Add transaction**: search categories, or create a new one without leaving the form. |
+| ![The AI assistant](screenshots/assistant.jpg) | ![Managing categories in Settings](screenshots/categories.jpg) |
+| **Assistant**: ask about your spending, or describe a transaction to record. | **Categories**: add, rename and delete your own; the built-in ones are always there. |
+
+The screenshots use the demo account from `node scripts/seed-demo.mjs` (see [Sample data](#sample-data)).
+
 ## What it does
 
 - **Accounts.** Sign up with your email and timezone, log in, and stay logged in on that browser until you log out.
   Your data is private: other users can't see it.
 - **Transactions.** Add, edit and delete income and expenses, each with an amount, category, note, date and time.
   Filter the list by type, category and date range.
-- **Categories.** Create your own (Groceries, Rent, ...), rename them, and delete the ones you no longer use.
+- **Categories.** Create your own (Groceries, Rent, ...) in Settings, or straight from the category list while
+  adding a transaction. Rename them, and delete the ones you no longer use.
   Three are built in: **Miscellaneous** (used when you don't pick one), **Owed to me** and **I owe**.
-- **Monthly overview.** Earned, spent and left for any month, compared with the month before, plus spending by
-  category and week by week.
+- **Monthly overview.** Earned, spent and left for any month, compared with the month before (within the same year),
+  plus spending by category and week by week.
 - **Money between friends.** Record money you lend or borrow with the Owed to me / I owe categories,
   and see what's still to be paid back.
-- **AI assistant.** Ask things like "Where did most of my money go this month?" or "Add ₹450 for lunch today".
-  It uses your own Gemini API key, which is stored encrypted.
+- **AI assistant.** Ask things like "What did I spend yesterday?" or "Add ₹450 for lunch today".
+  It knows today's date in your timezone, and uses your own Gemini API key, which is stored encrypted.
+  Each question is answered on its own: it doesn't remember earlier messages.
 
 Dates and monthly totals follow your timezone, so a late-night expense counts towards the right day.
 
@@ -181,13 +196,22 @@ and `owed_to_me` / `i_owe`: what's still to be paid back as of the end of that m
 |--------|---------------------|----------------------------------------------------------|
 | GET    | `/llm/credentials`  | See your saved Gemini key (masked) and model             |
 | POST   | `/llm/credentials`  | Save a Gemini key and model                              |
-| PATCH  | `/llm/credentials`  | Change the key or model, or pause / resume the assistant |
+| PATCH  | `/llm/credentials`  | Change the key, the model or the `is_active` flag        |
 | DELETE | `/llm/credentials`  | Remove your saved key                                    |
 | POST   | `/llm/chat`         | Ask the assistant something (`{"user_prompt": "..."}`)   |
 
 Keys are encrypted with AES-GCM before they're stored, and only the first and last four characters are ever shown again.
 The assistant can look up your transactions for a day, compare two months, and add or edit transactions for you.
 It only ever sees your own data.
+
+`/llm/chat` answers with an error instead of crashing when something goes wrong:
+
+| Status | When |
+|--------|------|
+| 404    | No Gemini key is saved, or the transaction to edit doesn't exist |
+| 400    | The amount isn't above zero |
+| 422    | The category doesn't exist |
+| 502    | Calling the AI model failed (wrong key, model error, ...); the full error is written to the server log |
 
 ## Project layout
 

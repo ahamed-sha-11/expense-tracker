@@ -77,6 +77,9 @@ export function isSameMonth(a: YearMonth, b: YearMonth): boolean {
   return a.year === b.year && a.month === b.month;
 }
 
+// The backend's monthly report and comparison accept years 2000 to 2100 only
+export const EARLIEST_REPORT_MONTH: YearMonth = { year: 2000, month: 1 };
+
 export function daysInMonth(year: number, month: number): number {
   // Day 0 of the next month is the last day of this month
   return new Date(year, month, 0).getDate();

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import * as api from "../api/endpoints";
-import type { MonthlyReport, Transaction } from "../api/types";
+import type { MonthComparison, MonthlyReport, Transaction } from "../api/types";
 import { useUser } from "../auth/AuthContext";
 import { BarChart } from "../components/BarChart";
 import {
@@ -24,6 +24,7 @@ import { TransactionTable } from "../components/TransactionTable";
 import { useCategories } from "../data/CategoriesContext";
 import {
   daysInMonth,
+  EARLIEST_REPORT_MONTH,
   isSameMonth,
   MONTH_NAMES,
   monthLabel,
@@ -34,11 +35,12 @@ import {
 } from "../lib/dates";
 import type { YearMonth } from "../lib/dates";
 import { formatMoney, percentKept, toNumber } from "../lib/money";
-import { categoryTotals, describeChange, weekTotals } from "../lib/report";
+import { categoryTotals, describeDifference, weekTotals } from "../lib/report";
 
 interface OverviewData {
   report: MonthlyReport;
-  previousReport: MonthlyReport;
+  // null for January: the backend only compares months within one year
+  comparison: MonthComparison | null;
   recent: Transaction[];
 }
 
@@ -61,7 +63,6 @@ export function OverviewPage() {
   useEffect(
     function () {
       let cancelled = false;
-      const earlier = previousMonth(shownMonth);
       const firstDay = toApiDate({ year: shownMonth.year, month: shownMonth.month, day: 1 });
       const lastDay = toApiDate({
         year: shownMonth.year,
@@ -69,10 +70,16 @@ export function OverviewPage() {
         day: daysInMonth(shownMonth.year, shownMonth.month),
       });
 
+      // Compare with the month before, using the backend's comparison. It only works within one year,
+      // so January (whose previous month is last December) has no comparison.
+      let comparisonRequest: Promise<MonthComparison | null> = Promise.resolve(null);
+      if (shownMonth.month > 1) {
+        comparisonRequest = api.getMonthComparison(shownMonth.year, shownMonth.month - 1, shownMonth.month);
+      }
 
       Promise.all([
         api.getMonthlyReport(shownMonth.year, shownMonth.month),
-        api.getMonthlyReport(earlier.year, earlier.month),
+        comparisonRequest,
         api.getTransactions({
           page: 1,
           size: RECENT_COUNT,
@@ -87,7 +94,7 @@ export function OverviewPage() {
             return;
           }
           setProblem(null);
-          setData({ report: results[0], previousReport: results[1], recent: results[2].items });
+          setData({ report: results[0], comparison: results[1], recent: results[2].items });
         })
         .catch(function (error: Error) {
           if (!cancelled) {
@@ -119,6 +126,7 @@ export function OverviewPage() {
             type="button"
             className="icon-button"
             aria-label="Previous month"
+            disabled={isSameMonth(shownMonth, EARLIEST_REPORT_MONTH)}
             onClick={function () {
               setShownMonth(previousMonth(shownMonth));
             }}
@@ -235,7 +243,7 @@ export function OverviewPage() {
                 type="button"
                 className="action action-ask"
                 onClick={function () {
-                  navigate("/assistant");
+                  navigate("/llm");
                 }}
               >
                 <span className="action-icon">
@@ -299,23 +307,35 @@ function MonthSummary({ data, title, earlierMonthName }: MonthSummaryProps) {
   const earned = toNumber(data.report.earned);
   const spent = toNumber(data.report.spent);
   const left = toNumber(data.report.left);
-  const earlierEarned = toNumber(data.previousReport.earned);
-  const earlierSpent = toNumber(data.previousReport.spent);
+  const comparison = data.comparison;
 
-  const kept = percentKept(earned, spent);
+  // The backend's savings percentage when there's a comparison; otherwise the same formula here
+  let kept = percentKept(earned, spent);
+  if (comparison !== null && comparison.month_two_savings_percentage !== null) {
+    kept = Math.round(comparison.month_two_savings_percentage * 10) / 10;
+  }
   let keptText = "No income recorded yet";
   if (kept !== null) {
     keptText = "You kept " + kept + "% of what came in";
   }
 
+  let earnedChange = "No comparison with last December";
+  let spentChange = "No comparison with last December";
+  let panelHint = "Comparisons stay within one year";
+  if (comparison !== null) {
+    earnedChange = describeDifference(toNumber(comparison.income_difference), earlierMonthName, formatMoney);
+    spentChange = describeDifference(toNumber(comparison.expense_difference), earlierMonthName, formatMoney);
+    panelHint = "Compared with " + earlierMonthName;
+  }
+
   return (
-    <Panel title={title} aside={<span className="panel-hint">Compared with {earlierMonthName}</span>}>
+    <Panel title={title} aside={<span className="panel-hint">{panelHint}</span>}>
       <ul className="stat-list figure">
         <li className="stat">
           <ArrowInIcon className="icon-in" />
           <span className="stat-label">
             Earned
-            <small>{describeChange(earned, earlierEarned, earlierMonthName, formatMoney)}</small>
+            <small>{earnedChange}</small>
           </span>
           <span className="stat-value">{formatMoney(earned)}</span>
         </li>
@@ -323,7 +343,7 @@ function MonthSummary({ data, title, earlierMonthName }: MonthSummaryProps) {
           <ArrowOutIcon className="icon-out" />
           <span className="stat-label">
             Spent
-            <small>{describeChange(spent, earlierSpent, earlierMonthName, formatMoney)}</small>
+            <small>{spentChange}</small>
           </span>
           <span className="stat-value">{formatMoney(spent)}</span>
         </li>

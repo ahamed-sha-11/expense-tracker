@@ -1,5 +1,5 @@
-// Assistant: chat with the LLM about your money, through POST /llm/chat.
-// The conversation lives only on this screen; it isn't saved anywhere.
+// Assistant (page address /llm): ask the LLM about your money, through POST /llm/chat.
+// The backend answers each message on its own (it gets no earlier messages), and nothing is saved.
 
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -32,7 +32,8 @@ export function AssistantPage() {
   const [waiting, setWaiting] = useState(false);
   const [nextId, setNextId] = useState(1);
 
-  const canChat = state.status === "saved" && state.credentials.is_active;
+  // The backend only needs a saved key to answer
+  const canChat = state.status === "saved";
 
   // Keep the newest message in view
   useEffect(
@@ -109,18 +110,10 @@ export function AssistantPage() {
             </div>
           )}
 
-          {state.status === "saved" && !state.credentials.is_active && (
-            <div className="chat-empty">
-              <p>The assistant is paused.</p>
-              <Link to="/settings" className="button-quiet">
-                Turn it on in Settings
-              </Link>
-            </div>
-          )}
-
           {canChat && messages.length === 0 && (
             <div className="chat-empty">
               <p>Ask about your spending, or describe a transaction to record.</p>
+              <p className="panel-hint">Each question is answered on its own, so include the details it needs.</p>
             </div>
           )}
 
