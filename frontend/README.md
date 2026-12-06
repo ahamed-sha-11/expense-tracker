@@ -1,4 +1,4 @@
-# Ledgerleaf frontend
+# Budget Tracker frontend
 
 React + TypeScript app for the expense tracker API, built with Vite.
 

@@ -282,7 +282,7 @@ describe("the app", function () {
     await user.click(screen.getByRole("button", { name: "Log out" }));
 
     expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
-    expect(localStorage.getItem("ledgerleaf-token")).toBeNull();
+    expect(localStorage.getItem("budget-tracker-token")).toBeNull();
   });
 });
 

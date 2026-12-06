@@ -42,7 +42,7 @@ export function AppShell() {
 
           <div className="brand">
             <LeafIcon />
-            Ledgerleaf
+            Budget Tracker
           </div>
         </aside>
 

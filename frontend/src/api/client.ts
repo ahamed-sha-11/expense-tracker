@@ -3,7 +3,7 @@
 
 const API_URL: string = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8080";
 
-export const TOKEN_KEY = "ledgerleaf-token";
+export const TOKEN_KEY = "budget-tracker-token";
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);

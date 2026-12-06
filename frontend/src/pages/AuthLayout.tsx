@@ -14,7 +14,7 @@ export function AuthLayout({ title, children }: AuthLayoutProps) {
       <div className="auth-card">
         <div className="brand auth-brand">
           <LeafIcon />
-          Ledgerleaf
+          Budget Tracker
         </div>
         <section className="panel" aria-label={title}>
           <div className="panel-head">
